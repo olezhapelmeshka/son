@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>СОН · ФОН</title>
+<style>
+  :root {
+    --ink: #d9d6c8;
+    --dim: #8f8c7e;
+    --green: #9fdc6a;
+    --red: #c4473a;
+    --bg: #050605;
+    --serif: "PT Serif", "Georgia", "Times New Roman", serif;
+    --mono: "PT Mono", "Menlo", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; color: var(--ink); font-family: var(--serif); }
+  body { user-select: none; -webkit-user-select: none; }
+  #game { position: fixed; inset: 0; }
+  #game canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .hidden { display: none !important; }
+  .layer { position: fixed; inset: 0; pointer-events: none; }
+
+  /* ---------- loading ---------- */
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #000; z-index: 50; font-family: var(--mono); color: var(--dim); letter-spacing: .2em; font-size: 13px; }
+  #loading .bar { width: 220px; height: 2px; background: #1a1c18; }
+  #loading .bar i { display: block; height: 100%; width: 0; background: var(--dim); transition: width .2s; }
+
+  /* ---------- title ---------- */
+  #title { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 60%, rgba(30,40,28,.55), rgba(0,0,0,.92) 70%); pointer-events: auto; }
+  #title .inner { width: min(560px, calc(100vw - 32px)); text-align: center; }
+  #title h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(64px, 14vw, 132px); letter-spacing: .32em; margin: 0 0 4px .32em; color: #e6e2d2; text-shadow: 0 0 24px rgba(160,220,110,.12); }
+  #title h1 .glitch { display: inline-block; min-width: .78em; }
+  #title h1 .glitch.on { color: var(--green); text-shadow: 0 0 18px rgba(159,220,106,.55); }
+  #title .sub { font-family: var(--mono); font-size: 12px; letter-spacing: .35em; color: var(--dim); text-transform: uppercase; margin-bottom: 40px; }
+  #title button, #pause button, #ending button { font-family: var(--mono); font-size: 15px; letter-spacing: .3em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid rgba(217,214,200,.35); padding: 13px 30px; cursor: pointer; transition: background .2s, border-color .2s; }
+  #title button:hover, #pause button:hover, #ending button:hover { background: rgba(217,214,200,.08); border-color: rgba(217,214,200,.8); }
+  #title .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .settings { margin: 30px auto 0; width: min(420px, 100%); font-family: var(--mono); font-size: 12px; color: var(--dim); display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px 16px; align-items: center; text-align: left; letter-spacing: .06em; }
+  .settings input[type=range] { width: 100%; accent-color: #b9b39c; }
+  .settings select { width: 100%; background: #0d0f0c; color: var(--ink); border: 1px solid #3a3c34; font-family: var(--mono); font-size: 12px; padding: 4px; }
+  #title .controls { margin-top: 28px; font-family: var(--mono); font-size: 11px; color: #6f6c60; line-height: 1.9; letter-spacing: .05em; }
+  #title .warn { margin-top: 14px; font-family: var(--mono); font-size: 10.5px; color: #5d5a50; line-height: 1.6; }
+  #title .touch { display: none; margin-top: 16px; font-family: var(--mono); font-size: 12px; color: #b9b39c; line-height: 1.6; letter-spacing: .04em; }
+  @media (hover: none) and (pointer: coarse) { #title .touch { display: block; } }
+
+  /* ---------- hud ---------- */
+  #hud { z-index: 10; }
+  #objective { position: absolute; top: 22px; left: 26px; font-family: var(--mono); font-size: 13px; color: rgba(217,214,200,.78); letter-spacing: .04em; max-width: 46vw; line-height: 1.5; text-shadow: 0 1px 3px #000; transition: opacity 1.2s; }
+  #objective::before { content: "› "; color: rgba(159,220,106,.65); }
+  #objective.empty { opacity: 0; }
+  #subtitle { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); width: min(860px, calc(100vw - 32px)); text-align: center; font-family: var(--serif); font-size: clamp(17px, 2.1vw, 23px); line-height: 1.45; color: #ece8d8; text-shadow: 0 0 6px #000, 0 2px 4px #000; opacity: 0; transition: opacity .9s; font-style: italic; }
+  #subtitle.show { opacity: 1; }
+  #subtitle.voice { font-style: normal; font-family: var(--mono); letter-spacing: .5em; text-transform: uppercase; color: #c9f59e; font-size: clamp(18px, 2.4vw, 28px); text-shadow: 0 0 14px rgba(140,255,90,.6), 0 0 3px #000; }
+  #subtitle.radio { font-style: normal; font-family: var(--mono); font-size: clamp(14px, 1.6vw, 18px); color: #cfcab4; letter-spacing: .04em; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(230,226,210,.35); transition: transform .15s, background .15s; }
+  #crosshair.active { background: rgba(200,245,160,.95); transform: scale(1.8); }
+  #prompt { position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); font-family: var(--mono); font-size: 13px; color: #e6e2d2; letter-spacing: .08em; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  #prompt b { display: inline-block; border: 1px solid rgba(230,226,210,.6); padding: 0 6px; margin-right: 8px; font-weight: 400; }
+  #dbg { position: absolute; right: 10px; top: 10px; font-family: var(--mono); font-size: 11px; color: #9fdc6a; text-align: right; white-space: pre; text-shadow: 0 1px 2px #000; }
+
+  /* ---------- note ---------- */
+  #note { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.72); pointer-events: auto; }
+  #note .paper { width: min(560px, calc(100vw - 32px)); max-height: 84vh; overflow: auto; background: #d8d0b6; color: #2a2620; padding: 34px 38px 28px; font-family: var(--mono); font-size: 14.5px; line-height: 1.65; box-shadow: 0 20px 60px rgba(0,0,0,.6); background-image: repeating-linear-gradient(0deg, rgba(60,50,30,.07) 0 1px, transparent 1px 27px), radial-gradient(circle at 20% 15%, rgba(120,90,40,.18), transparent 50%), radial-gradient(circle at 85% 80%, rgba(90,70,30,.2), transparent 45%); transform: rotate(-.6deg); }
+  #note h3 { margin: 0 0 14px; font-family: var(--serif); font-size: 19px; letter-spacing: .06em; }
+  #note p { margin: 0 0 10px; white-space: pre-wrap; }
+  #note .close { margin-top: 18px; font-size: 11px; color: #6a6250; letter-spacing: .12em; text-transform: uppercase; }
+
+  /* ---------- pause ---------- */
+  #pause { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.66); pointer-events: auto; }
+  #pause .inner { text-align: center; width: min(460px, calc(100vw - 32px)); }
+  #pause h2 { font-family: var(--mono); font-weight: 400; letter-spacing: .5em; font-size: 15px; color: var(--dim); margin: 0 0 28px; }
+  #pause .row { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  #pause .row button { width: 280px; }
+
+  /* ---------- ending ---------- */
+  #ending { position: fixed; inset: 0; z-index: 45; background: #000; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+  #ending .inner { width: min(760px, calc(100vw - 40px)); text-align: center; }
+  #ending .line { font-family: var(--serif); font-size: clamp(18px, 2.3vw, 27px); line-height: 1.6; color: #e9e5d6; opacity: 0; transform: translateY(6px); transition: opacity 3.2s ease, transform 3.2s ease; }
+  #ending .line.small { font-family: var(--mono); font-size: 13px; color: #8f8c7e; letter-spacing: .25em; }
+  #ending .line.gap { margin-top: 30px; }
+  #ending .line.on { opacity: 1; transform: none; }
+  #ending .candle { width: 3px; height: 26px; margin: 0 auto 34px; background: linear-gradient(#ffd27a, #b8742a); border-radius: 2px; box-shadow: 0 0 22px 6px rgba(255,190,90,.35); opacity: 0; transition: opacity 4s; }
+  #ending .candle.on { opacity: 1; animation: flick 2.4s infinite; }
+  @keyframes flick { 0%,100% { box-shadow: 0 0 22px 6px rgba(255,190,90,.35); } 50% { box-shadow: 0 0 16px 4px rgba(255,170,70,.28); } }
+  #ending button { margin-top: 44px; opacity: 0; transition: opacity 2s; }
+  #ending button.on { opacity: 1; }
+
+  #clickhint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 20; font-family: var(--mono); font-size: 12px; letter-spacing: .25em; color: rgba(217,214,200,.7); text-transform: uppercase; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  #err { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 99; font-family: var(--mono); font-size: 12px; color: #ffb4a8; background: rgba(40,0,0,.85); padding: 10px 12px; white-space: pre-wrap; }
+  @media (max-width: 700px) {
+    #objective { max-width: 80vw; font-size: 12px; left: 16px; top: 16px; }
+    .settings { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud" class="layer hidden">
+    <div id="objective" class="empty"></div>
+    <div id="crosshair"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="subtitle"></div>
+    <div id="dbg" class="hidden"></div>
+  </div>
+  <div id="clickhint" class="hidden">кликни, чтобы продолжить</div>
+
+  <div id="note" class="hidden">
+    <div class="paper"><h3 id="note-title"></h3><div id="note-body"></div><div class="close">E / Esc / клик — закрыть</div></div>
+  </div>
+
+  <div id="pause" class="hidden">
+    <div class="inner">
+      <h2>ПАУЗА</h2>
+      <div class="row">
+        <button id="btn-resume" type="button">Продолжить</button>
+        <button id="btn-restart" type="button">Проснуться заново</button>
+      </div>
+      <div class="settings" id="settings-pause"></div>
+    </div>
+  </div>
+
+  <div id="title" class="hidden">
+    <div class="inner">
+      <h1><span class="glitch" id="title-letter">С</span>ОН</h1>
+      <div class="sub">Припять · апрель 1986</div>
+      <div class="row"><button id="btn-start" type="button">Уснуть</button></div>
+      <div class="settings" id="settings-title"></div>
+      <div class="controls">
+        мышь — смотреть · WASD — идти · Shift — быстрее<br>
+        E — взять / открыть / читать · Esc — пауза
+      </div>
+      <div class="warn">Психологический хоррор. Мерцание, резкие звуки.<br>Лучше в наушниках и в темноте. Звук — с первым кликом.</div>
+      <div class="touch">Играть нужно на компьютере: клавиатура и мышь.</div>
+    </div>
+  </div>
+
+  <div id="ending" class="hidden">
+    <div class="inner">
+      <div class="candle" id="candle"></div>
+      <div id="ending-lines"></div>
+      <button id="btn-again" type="button">Проснуться</button>
+    </div>
+  </div>
+
+  <div id="loading"><div id="loadmsg">ЗАСЫПАЮ…</div><div class="bar"><i id="loadbar"></i></div></div>
+
+  <script>
+    // Сначала three.js, потом скрипты игры по порядку (они используют THREE уже при загрузке).
+    (function () {
+      var msg = document.getElementById('loadmsg');
+      var loading = document.getElementById('loading');
+      function fail(t) { msg.textContent = t; msg.style.color = '#c4473a'; msg.style.whiteSpace = 'pre-wrap'; msg.style.maxWidth = '80vw'; msg.style.textAlign = 'center'; }
+      window.addEventListener('error', function (e) {
+        if (!loading.classList.contains('hidden')) fail('Ошибка: ' + (e.message || e) + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+      });
+      function loadScript(src) {
+        return new Promise(function (res, rej) {
+          var s = document.createElement('script');
+          s.src = src;
+          s.onload = res;
+          s.onerror = function () { rej(new Error('не загрузился ' + src)); };
+          document.body.appendChild(s);
+        });
+      }
+      var sources = [
+        './vendor/three.module.js',
+        'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
+        'https://unpkg.com/three@0.170.0/build/three.module.js'
+      ];
+      var files = ['core', 'textures', 'materials', 'builder', 'physics', 'post', 'audio', 'props',
+        'world_hospital', 'world_outside', 'world_plant', 'world_finale', 'ui', 'story', 'main'];
+      (async function () {
+        var lib = null;
+        for (var i = 0; i < sources.length && !lib; i++) {
+          try { lib = await import(sources[i]); } catch (e) { console.warn('three.js не загрузился из', sources[i]); }
+        }
+        if (!lib) { fail('Не удалось загрузить three.js.\nЗапусти start.command или нужен интернет.'); return; }
+        window.THREE = lib;
+        try {
+          for (var j = 0; j < files.length; j++) await loadScript('js/' + files[j] + '.js');
+        } catch (e) { fail(String(e.message || e)); return; }
+        try { await loadScript('audio/clips.js'); } catch (e) { console.warn('нет audio/clips.js — записи не подключены'); }
+        if (!window.G || !G.boot) { fail('Скрипты игры не запустились (см. консоль).'); return; }
+        G.boot();
+      })();
+    })();
+  </script>
+</body>
+</html>
